@@ -1,0 +1,20 @@
+#%PAM-1.0
+# Example for Polkit on Arch: phone approval and password at the same time.
+# Replaces the vendor profile, whose auth stack is only "include system-auth".
+# Compare the auth lines with your own system-auth before installation.
+
+auth required pam_faillock.so preauth
+# Phone success skips the next three modules. An entered password is passed on
+# to them; closing the dialog ends the attempt without counting as a failure.
+auth [success=3 conv_err=die default=ignore] /usr/local/lib/security/pam_android_fingerprint.so /usr/bin/python3 -I /usr/local/libexec/pam-android-fingerprint authenticate
+-auth [success=2 default=ignore] pam_systemd_home.so
+auth [success=1 default=bad] pam_unix.so try_first_pass nullok
+auth [default=die] pam_faillock.so authfail
+auth optional pam_permit.so
+auth required pam_env.so
+auth required pam_faillock.so authsucc
+auth optional pam_fscrypt.so
+
+account include system-auth
+password include system-auth
+session include system-auth

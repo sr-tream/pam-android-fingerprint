@@ -486,6 +486,39 @@ Rollback: restore the backed-up PAM file or remove only the added line, then
 remove the installed helper/registry if desired. New authentication transactions
 read the changed configuration; a service restart is normally unnecessary.
 
+### Polkit: password and phone at the same time
+
+PAM runs modules one after another. With the `pam_exec` line above, a password
+typed into a Polkit dialog is not read until the phone request ends. The small
+`Desktop/pam_android_fingerprint.c` module instead runs the same phone helper
+while the password prompt is already open:
+
+* An entered password cancels the phone request (best effort if the phone has
+  become unreachable) and is checked by the normal password modules.
+* Phone approval closes the dialog without a password.
+* An offline, cancelled or timed-out phone leaves the password prompt open.
+* Closing the dialog cancels the phone request the same way and does not count
+  as a failed password.
+
+```sh
+mkdir -p build
+cc -O2 -fPIC -shared -Wall -Wextra -Werror Desktop/pam_android_fingerprint.c \
+  -o build/pam_android_fingerprint.so -lpam
+```
+
+Install the module as root:root 0755
+`/usr/local/lib/security/pam_android_fingerprint.so`, then adapt
+[`examples/pam.d/polkit-1`](examples/pam.d/polkit-1) as `/etc/pam.d/polkit-1`.
+That profile must repeat the auth modules of your `system-auth` **without** its
+`pam_exec` phone line, otherwise the phone is asked twice. It overrides the
+vendor file in `/usr/lib/pam.d`; recheck it when `system-auth` changes.
+Rollback is removal of `/etc/pam.d/polkit-1` (or restoring your previous one).
+
+**Use this module for Polkit only.** It runs the password conversation in a
+forked process that is killed on phone success. On a terminal (`sudo`, `login`)
+that could leave echo disabled, and multi-threaded PAM applications are unsafe
+to fork this way. `sudo` therefore still waits for the phone first.
+
 ### Socket-activated Polkit and its sandbox
 
 Some Polkit 128 packages run `polkit-agent-helper@.service` with
